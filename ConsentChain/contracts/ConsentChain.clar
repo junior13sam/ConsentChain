@@ -234,6 +234,46 @@
     )
 )
 
+;; NEW FEATURE: Batch consent management with granular control
+;; This function allows patients to grant multiple consents in a single transaction,
+;; improving user experience and reducing transaction costs. It includes validation
+;; for each consent entry and provides detailed feedback on success/failure.
+;; The function processes up to 10 consent requests atomically and returns a detailed
+;; result for each request, indicating success or failure with the specific provider
+;; and data type information.
+(define-public (batch-grant-consent 
+    (consent-list (list 10 {
+        provider: principal,
+        data-type: uint,
+        duration: uint,
+        purpose: (string-ascii 200)
+    })))
+    (let
+        (
+            (patient tx-sender)
+            (list-length (len consent-list))
+            (results (map process-single-consent consent-list))
+        )
+        ;; Validate that the batch is not empty
+        (asserts! (> list-length u0) err-invalid-duration)
+        
+        ;; Process each consent request in the batch and collect results
+        ;; Each result contains: {success: bool, provider: principal, data-type: uint}
+        ;; This allows the caller to identify which consents succeeded or failed
+        
+        ;; Log the batch operation for audit purposes
+        (log-consent-action patient patient "batch-init" list-length)
+        
+        ;; Return the complete results array with success/failure status for each item
+        ;; Successful grants will have success: true, failed validations will have success: false
+        (ok {
+            total-requests: list-length,
+            results: results,
+            processed-at: block-height
+        })
+    )
+)
+
 ;; Helper function for batch processing individual consent
 (define-private (process-single-consent (consent-item {
     provider: principal,
